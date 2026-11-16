@@ -1,0 +1,5 @@
+pydantic
+openai
+httpx
+respan-ai
+redis

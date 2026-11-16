@@ -1,0 +1,11 @@
+.env
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+saves/
+results/
+cache/
+models/
+data/index_benchmark.npz
+.DS_Store
