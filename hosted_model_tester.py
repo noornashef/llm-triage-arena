@@ -9,10 +9,11 @@ import os
 from pathlib import Path
 
 from openai import OpenAI
+from respan import Respan
 
 from routing_schema import Route
 
-MESSAGE_ID = "dev-002"
+MESSAGE_IDS = ("dev-001", "dev-005", "dev-009", "dev-013", "dev-017")
 
 model_id = json.loads(
     Path(__file__).with_name("course_models.json").read_text(encoding="utf-8")
@@ -51,15 +52,7 @@ def load_message(message_id):
 
 
 def main():
-    message = load_message(MESSAGE_ID)
-    messages = [
-        {"role": "system", "content": POLICY},
-        {
-            "role": "user",
-            "content": f"Subject: {message['subject']}\nBody: {message['body']}",
-        },
-    ]
-
+    respan = Respan()
     client = OpenAI(
         base_url="https://openrouter.ai/api/v1",
         api_key=os.environ["OPENROUTER_API_KEY"],
@@ -67,28 +60,41 @@ def main():
         timeout=60,
     )
 
-    print(f"ID: {message['id']}  Subject: {message['subject']}")
-    print(f"Method: hosted  Model: {model_id}")
-    print("Processing...")
+    try:
+        for message_id in MESSAGE_IDS:
+            message = load_message(message_id)
+            messages = [
+                {"role": "system", "content": POLICY},
+                {
+                    "role": "user",
+                    "content": f"Subject: {message['subject']}\nBody: {message['body']}",
+                },
+            ]
 
-    response = client.chat.completions.create(
-        model=model_id,
-        messages=messages,
-        max_tokens=256,
-        response_format={
-            "type": "json_schema",
-            "json_schema": {
-                "name": "route",
-                "strict": True,
-                "schema": Route.model_json_schema(),
-            },
-        },
-    )
-    route = Route.model_validate_json(response.choices[0].message.content)
+            print(f"ID: {message['id']}  Subject: {message['subject']}")
+            print(f"Method: hosted  Model: {model_id}")
+            print("Processing...")
 
-    print(f"Department: {route.department}")
-    print(f"Priority: {route.priority}")
-    print(f"Needs clarification: {str(route.needs_clarification).lower()}")
+            response = client.chat.completions.create(
+                model=model_id,
+                messages=messages,
+                max_tokens=256,
+                response_format={
+                    "type": "json_schema",
+                    "json_schema": {
+                        "name": "route",
+                        "strict": True,
+                        "schema": Route.model_json_schema(),
+                    },
+                },
+            )
+            route = Route.model_validate_json(response.choices[0].message.content)
+
+            print(f"Department: {route.department}")
+            print(f"Priority: {route.priority}")
+            print(f"Needs clarification: {str(route.needs_clarification).lower()}")
+    finally:
+        respan.flush()
 
 
 if __name__ == "__main__":
