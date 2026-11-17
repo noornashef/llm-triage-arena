@@ -1,0 +1,49 @@
+
+Balance check (before):
+Key limit remaining: 9.9997196
+Key usage: 0.0002804
+Effective budget remaining: 9.9997196
+
+Prompt 1  Effort: low  Model: openai/gpt-oss-20b
+Processing...
+Prompt 1  Effort: low  Model: openai/gpt-oss-20b  Elapsed: 0.93 s
+Final answer: There are **391 bolts**.  
+A robot carries 17 boxes, each containing 23 bolts, so the total is \(17 \times 23 = 391\).
+Finish reason: stop
+Reasoning tokens: 9
+
+Prompt 1  Effort: high  Model: openai/gpt-oss-20b
+Processing...
+Prompt 1  Effort: high  Model: openai/gpt-oss-20b  Elapsed: 0.82 s
+Final answer: There are **391 bolts**.  
+Each of the 17 boxes contains 23 bolts, so \(17 \times 23 = 391\).
+Finish reason: stop
+Reasoning tokens: 64
+
+Prompt 2  Effort: high  Model: openai/gpt-oss-20b
+Processing...
+Prompt 2  Effort: high  Model: openai/gpt-oss-20b  Elapsed: 4.84 s
+Final answer: None
+Finish reason: length
+Incomplete: yes (token limit reached)
+Reasoning tokens: 4094
+
+Prompt 2  Effort: low  Model: openai/gpt-oss-20b
+Processing...
+Prompt 2  Effort: low  Model: openai/gpt-oss-20b  Elapsed: 1.51 s
+Final answer: **Crates:** A, B, E  
+**Total weight:** 11 kg  
+**Total value:** 23  
+
+**Explanation:**  
+- The combination A + B + E uses 5 + 4 + 2 = 11 kg, below the 12‑kg limit and uses 3 crates, the maximum allowed.  
+- B and D are not together, so the restriction is satisfied.  
+- E is taken only with A, which is true here.  
+- No other legal set of up to three crates (respecting the weight limit and the B/D and E/A constraints) yields a higher total value.
+Finish reason: stop
+Reasoning tokens: 678
+
+Balance check (after):
+Key limit remaining: 9.9997196
+Key usage: 0.0002804
+Effective budget remaining: 9.9997196
