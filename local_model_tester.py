@@ -8,7 +8,6 @@ From the project root run:
 import json
 import os
 from pathlib import Path
-from time import perf_counter
 
 import httpx
 from pydantic import ValidationError
@@ -55,21 +54,16 @@ def load_message(message_id):
     raise KeyError(f"{message_id} is not in dev.jsonl")
 
 
-def main():
-    message = load_message(MESSAGE_ID)
+def prepare_local(subject, body):
+    """Build one local request without sending it yet."""
     base_url = os.environ["OLLAMA_BASE_URL"]
-
-    print(f"ID: {message['id']}  Subject: {message['subject']}")
-    print(f"Method: {METHOD}  Model: {MODEL}")
-    print("Processing...")
-
     payload = {
         "model": MODEL,
         "messages": [
             {"role": "system", "content": POLICY},
             {
                 "role": "user",
-                "content": f"Subject: {message['subject']}\nBody: {message['body']}",
+                "content": f"Subject: {subject}\nBody: {body}",
             },
         ],
         "stream": False,
@@ -77,27 +71,45 @@ def main():
         "format": Route.model_json_schema(),
     }
 
-    started = perf_counter()
-    try:
+    def request():
         response = httpx.post(f"{base_url}/api/chat", json=payload, timeout=300)
         response.raise_for_status()
-        response_data = response.json()
-        # Kept for step 11, where they get printed: loading time is measured by
-        # Ollama and is not part of the request time.
-        _total_seconds = perf_counter() - started
-        _loading_seconds = response_data["load_duration"] / 1_000_000_000
-        route = Route.model_validate_json(response_data["message"]["content"])
-    except httpx.HTTPError as error:
-        print(f"Local request failed: {error}")
-        print("Check that Ollama is running and the model is downloaded.")
-        raise SystemExit(1) from error
-    except (KeyError, ValueError, ValidationError) as error:
-        print(f"The local model did not return a valid answer: {error}")
-        raise SystemExit(1) from error
+        data = response.json()
+        duration = data.get("load_duration")
+        metadata = {
+            "usage": {
+                key: data[key]
+                for key in ("prompt_eval_count", "eval_count")
+                if key in data
+            } or None,
+            "cost": None,
+            "loading_seconds": duration / 1_000_000_000
+            if isinstance(duration, (int, float)) else None,
+            "department_probability": None,
+        }
+        try:
+            return Route.model_validate_json(data["message"]["content"]), metadata
+        except (KeyError, TypeError, ValueError, ValidationError) as error:
+            from classification import InvalidAnswer
 
-    print(f"Department: {route.department}")
-    print(f"Priority: {route.priority}")
-    print(f"Needs clarification: {str(route.needs_clarification).lower()}")
+            raise InvalidAnswer(metadata) from error
+
+    return request
+
+
+def classify_local(subject, body):
+    """Reusable method interface: validated Route plus metadata."""
+    return prepare_local(subject, body)()
+
+
+def main():
+    from classification import classify, display_result, save_result
+
+    message = load_message(MESSAGE_ID)
+    print(f"ID: {message['id']}  Subject: {message['subject']}")
+    result = classify(METHOD, message["subject"], message["body"], message_id=message["id"])
+    display_result(result)
+    save_result(result)
 
 
 if __name__ == "__main__":

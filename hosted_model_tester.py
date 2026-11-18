@@ -51,48 +51,71 @@ def load_message(message_id):
     raise KeyError(f"{message_id} is not in dev.jsonl")
 
 
-def main():
-    respan = Respan()
+def prepare_hosted(subject, body):
+    """Create the hosted client only when this method is selected."""
     client = OpenAI(
         base_url="https://openrouter.ai/api/v1",
         api_key=os.environ["OPENROUTER_API_KEY"],
         max_retries=0,
         timeout=60,
     )
+    messages = [
+        {"role": "system", "content": POLICY},
+        {"role": "user", "content": f"Subject: {subject}\nBody: {body}"},
+    ]
 
+    def request():
+        response = client.chat.completions.create(
+            model=model_id,
+            messages=messages,
+            max_tokens=256,
+            response_format={
+                "type": "json_schema",
+                "json_schema": {
+                    "name": "route",
+                    "strict": True,
+                    "schema": Route.model_json_schema(),
+                },
+            },
+        )
+        usage = (
+            response.usage.model_dump(mode="json")
+            if response.usage is not None else None
+        )
+        metadata = {
+            "usage": usage,
+            "cost": usage.get("cost") if usage else None,
+            "loading_seconds": None,
+            "department_probability": None,
+        }
+        try:
+            return Route.model_validate_json(response.choices[0].message.content), metadata
+        except (IndexError, TypeError, ValueError) as error:
+            from classification import InvalidAnswer
+
+            raise InvalidAnswer(metadata) from error
+
+    return request
+
+
+def classify_hosted(subject, body):
+    """Reusable method interface: validated Route plus metadata."""
+    return prepare_hosted(subject, body)()
+
+
+def main():
+    from classification import classify, display_result, save_result
+
+    respan = Respan()
     try:
         for message_id in MESSAGE_IDS:
             message = load_message(message_id)
-            messages = [
-                {"role": "system", "content": POLICY},
-                {
-                    "role": "user",
-                    "content": f"Subject: {message['subject']}\nBody: {message['body']}",
-                },
-            ]
-
             print(f"ID: {message['id']}  Subject: {message['subject']}")
-            print(f"Method: hosted  Model: {model_id}")
-            print("Processing...")
-
-            response = client.chat.completions.create(
-                model=model_id,
-                messages=messages,
-                max_tokens=256,
-                response_format={
-                    "type": "json_schema",
-                    "json_schema": {
-                        "name": "route",
-                        "strict": True,
-                        "schema": Route.model_json_schema(),
-                    },
-                },
+            result = classify(
+                "hosted", message["subject"], message["body"], message_id=message_id
             )
-            route = Route.model_validate_json(response.choices[0].message.content)
-
-            print(f"Department: {route.department}")
-            print(f"Priority: {route.priority}")
-            print(f"Needs clarification: {str(route.needs_clarification).lower()}")
+            display_result(result)
+            save_result(result)
     finally:
         respan.flush()
 

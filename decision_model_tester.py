@@ -4,7 +4,6 @@ Run from the project root:
     uv run --env-file .env python decision_model_tester.py
 """
 
-import copy
 import json
 import math
 import os
@@ -65,59 +64,77 @@ def needs_human_review(route, probability):
     return probability < 0.8 or route.department == "unknown"
 
 
-def main():
-    models = json.loads(
-        (HERE / "course_models.json").read_text(encoding="utf-8")
-    )["decision_models"]
-    request = json.loads(
+def prepare_decision(model_id, subject, body):
+    """Build a decision request, retaining response metadata before validation."""
+    request_data = json.loads(
         (HERE / "decision_request.example.json").read_text(encoding="utf-8")
     )
-    message = load_message()
+    request_data["model"] = model_id
+    request_data["state"]["subject"] = subject
+    request_data["state"]["body"] = body
+    # Preserve the example's questions block as the routing policy.
+    # Mercury may return 404: do not substitute the chat endpoint.
 
-    for model_id in models:
-        payload = copy.deepcopy(request)
-        payload["model"] = model_id
-        payload["state"]["subject"] = message["subject"]
-        payload["state"]["body"] = message["body"]
-        # Keep the example's questions block as the routing policy.
-        # Keep both course model IDs as requested. On Nov 17, 2026,
-        # OpenRouter returned 404 ("No endpoints found") for
-        # inception/mercury-decide. An Inception statement quoted at
-        # https://news.ycombinator.com/item?id=50470335 says Mercury models
-        # ceased being available through OpenRouter from Nov 8, 2026.
-        # Do not substitute chat/completions for the decisions endpoint.
-
-        result = httpx.post(
+    def request():
+        response = httpx.post(
             URL,
             headers={
                 "Authorization": f"Bearer {os.environ['OPENROUTER_API_KEY']}"
             },
-            json=payload,
+            json=request_data,
             timeout=60,
         )
+        response.raise_for_status()
+        data = response.json()
+        usage = data.get("usage")
+        metadata = {
+            "usage": usage,
+            "cost": usage.get("cost") if isinstance(usage, dict) else None,
+            "loading_seconds": None,
+            "department_probability": None,
+        }
         try:
-            result.raise_for_status()
-        except httpx.HTTPStatusError as exc:
-            if (
-                model_id == "inception/mercury-decide"
-                and exc.response.status_code == 404
-                and exc.response.json().get("error", {}).get("message")
-                == "No endpoints found for inception/mercury-decide."
-            ):
-                print(f"Model: {model_id}")
-                print("Unavailable: OpenRouter has no endpoint for this model.")
-                raise SystemExit(2) from None
-            raise
-        route, probability = validate_answer(result.json())
+            department = data["answers"]["department"]["choice"]
+            metadata["department_probability"] = data[
+                "answers"
+            ]["department"]["probabilities"].get(department)
+            route, probability = validate_answer(data)
+            metadata["department_probability"] = probability
+            return route, metadata
+        except (AttributeError, IndexError, KeyError, TypeError, ValueError) as error:
+            from classification import InvalidAnswer
 
-        print(f"Model: {model_id}")
-        print(f"Department: {route.department}")
-        print(f"Priority: {route.priority}")
-        print(f"Needs clarification: {str(route.needs_clarification).lower()}")
-        print(f"Department probability: {probability}")
-        if needs_human_review(route, probability):
+            raise InvalidAnswer(metadata) from error
+
+    return request
+
+
+def classify_jev(subject, body):
+    return prepare_decision("typesafe/jev-1.14", subject, body)()
+
+
+def classify_mercury(subject, body):
+    return prepare_decision("inception/mercury-decide", subject, body)()
+
+
+def main():
+    from classification import classify, display_result, save_result
+
+    models = json.loads(
+        (HERE / "course_models.json").read_text(encoding="utf-8")
+    )["decision_models"]
+    message = load_message()
+    for method, model_id in zip(("jev", "mercury"), models):
+        print(f"ID: {message['id']}  Model: {model_id}")
+        result = classify(
+            method, message["subject"], message["body"], message_id=message["id"]
+        )
+        display_result(result)
+        if result.route is not None and needs_human_review(
+            result.route, result.department_probability
+        ):
             print("Needs human review")
-        print()
+        save_result(result)
 
 
 if __name__ == "__main__":

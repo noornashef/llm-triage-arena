@@ -89,3 +89,10 @@ def route_rules(subject: str, body: str) -> dict:
         "priority": _priority(text),
         "needs_clarification": department == "unknown",
     }
+
+
+def classify_rules(subject: str, body: str):
+    """One validated rules attempt; no API call."""
+    from routing_schema import Route
+
+    return Route.model_validate(route_rules(subject, body)), {}
