@@ -52,6 +52,7 @@ class ClassificationResult:
     attempts: list[Attempt] = field(default_factory=list)
     elapsed_seconds: float = 0.0
     cache_hit: bool = False
+    cache_unavailable: bool = False
     error: str | None = None
 
 
@@ -143,6 +144,7 @@ def classify(method, subject, body, *, message_id=None, cache=None, local_cache=
                 result.cost = metadata.get("cost")
                 result.loading_seconds = metadata.get("loading_seconds")
                 result.department_probability = metadata.get("department_probability")
+                result.cache_unavailable = metadata.get("cache_unavailable", False)
             reason, retryable = _reason_and_retry(error)
             attempt = Attempt(number, "error", attempt_seconds, attempt_metadata, reason)
             result.attempts.append(attempt)
@@ -161,6 +163,7 @@ def classify(method, subject, body, *, message_id=None, cache=None, local_cache=
             if metadata.get("cache_hit"):
                 result.cache_hit = True
                 break
+            result.cache_unavailable = metadata.get("cache_unavailable", False)
             result.usage = metadata.get("usage")
             result.cost = metadata.get("cost")
             result.loading_seconds = metadata.get("loading_seconds")

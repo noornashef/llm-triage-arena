@@ -104,12 +104,14 @@ def prepare_local(subject, body, *, policy=None, ttl=CACHE_TTL, use_cache=True):
 
     def request():
         client = _redis_client() if use_cache else None
+        cache_unavailable = use_cache and client is None
         if client is not None:
             try:
                 saved = client.get(key)
             except (redis.RedisError, OSError) as error:
                 print(f"Warning: Redis unavailable ({error}); calling Ollama without caching.")
                 client = None
+                cache_unavailable = True
             else:
                 if saved is not None:
                     try:
@@ -117,7 +119,7 @@ def prepare_local(subject, body, *, policy=None, ttl=CACHE_TTL, use_cache=True):
                     except (ValidationError, ValueError, TypeError):
                         print("Warning: Invalid cached Route; calling Ollama again.")
                     else:
-                        return route, {"cache_hit": True}
+                        return route, {"cache_hit": True, "cache_unavailable": False}
 
         response = httpx.post(f"{base_url}/api/chat", json=payload, timeout=300)
         response.raise_for_status()
@@ -133,6 +135,7 @@ def prepare_local(subject, body, *, policy=None, ttl=CACHE_TTL, use_cache=True):
             "loading_seconds": duration / 1_000_000_000
             if isinstance(duration, (int, float)) else None,
             "department_probability": None,
+            "cache_unavailable": cache_unavailable,
         }
         try:
             route = Route.model_validate_json(data["message"]["content"])
@@ -146,6 +149,7 @@ def prepare_local(subject, body, *, policy=None, ttl=CACHE_TTL, use_cache=True):
                 client.set(key, route.model_dump_json(), ex=ttl)
             except (redis.RedisError, OSError) as error:
                 print(f"Warning: Redis unavailable ({error}); answer was not cached.")
+                metadata["cache_unavailable"] = True
         return route, metadata
 
     return request
