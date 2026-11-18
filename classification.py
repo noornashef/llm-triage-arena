@@ -55,7 +55,7 @@ class ClassificationResult:
     error: str | None = None
 
 
-def _prepare(method, subject, body):
+def _prepare(method, subject, body, local_cache=True):
     """Prepare without making a request; the returned function makes one attempt."""
     if method == "rules":
         from rules import classify_rules
@@ -64,7 +64,7 @@ def _prepare(method, subject, body):
     if method == "local":
         from local_model_tester import prepare_local
 
-        return prepare_local(subject, body)
+        return prepare_local(subject, body, use_cache=local_cache)
     if method == "hosted":
         from hosted_model_tester import prepare_hosted
 
@@ -103,7 +103,7 @@ def _print_attempt(result, attempt):
     )
 
 
-def classify(method, subject, body, *, message_id=None, cache=None):
+def classify(method, subject, body, *, message_id=None, cache=None, local_cache=True):
     """Return a result even when a request or prediction fails."""
     if method not in MODEL_IDS:
         raise ValueError(f"Unknown method: {method}")
@@ -118,7 +118,12 @@ def classify(method, subject, body, *, message_id=None, cache=None):
         return result
 
     try:
-        request = _prepare(method, subject, body)
+        # Preserve the usual three-argument path for every existing caller.
+        request = (
+            _prepare(method, subject, body, False)
+            if method == "local" and not local_cache
+            else _prepare(method, subject, body)
+        )
     except (KeyError, ValueError) as error:
         result.error, _ = _reason_and_retry(error)
         result.elapsed_seconds = time.perf_counter() - started

@@ -96,14 +96,14 @@ def _redis_client():
         return None
 
 
-def prepare_local(subject, body, *, policy=None, ttl=CACHE_TTL):
+def prepare_local(subject, body, *, policy=None, ttl=CACHE_TTL, use_cache=True):
     """Build one local request without sending it yet."""
     base_url = os.environ["OLLAMA_BASE_URL"]
     payload = local_payload(subject, body, policy=policy)
-    key = cache_key(subject, body, policy=policy)
+    key = cache_key(subject, body, policy=policy) if use_cache else None
 
     def request():
-        client = _redis_client()
+        client = _redis_client() if use_cache else None
         if client is not None:
             try:
                 saved = client.get(key)
