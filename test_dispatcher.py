@@ -1,5 +1,6 @@
 """Offline menu and single-message checks; no key or model service is needed."""
 
+import comparison_table
 import dispatcher_console
 import main
 from classification import MODEL_IDS, Attempt, ClassificationResult
@@ -78,3 +79,48 @@ def test_local_hit_and_unavailable_and_decision_review(capsys):
     assert "Cache: unavailable" in output
     assert "Department probability: 0.45" in output
     assert "Needs human review: true" in output
+
+
+def test_comparison_requires_valid_confirmation_before_calls(monkeypatch, capsys):
+    calls = []
+    prompts = []
+    choices = reader(("2", "maybe", "n", "2", "Y", "5"))
+
+    def ask(prompt):
+        prompts.append(prompt)
+        return choices(prompt)
+
+    monkeypatch.setattr(comparison_table, "run_and_report", lambda: calls.append(1))
+    main.main(read=ask)
+    output = capsys.readouterr().out
+    assert calls == [1]
+    assert prompts.count("Continue? (y/n): ") == 3
+    assert output.count("This runs 24 messages with each of 5 methods") == 2
+    assert "Continuing will replace results/comparison.jsonl" in output
+    assert "Cancelled" in output
+    assert output.count("1. Classify a message") == 3
+
+
+def test_show_saved_is_read_only_and_handles_missing_or_invalid(monkeypatch, capsys):
+    calls = []
+
+    def saved():
+        calls.append("read")
+        if len(calls) == 1:
+            raise FileNotFoundError("no file")
+        if len(calls) == 2:
+            raise ValueError("bad JSONL")
+        return ["saved row"]
+
+    monkeypatch.setattr(comparison_table, "read_saved", saved)
+    monkeypatch.setattr(comparison_table, "score", lambda rows: calls.append("score"))
+    monkeypatch.setattr(comparison_table, "print_table", lambda rows: calls.append("table"))
+    monkeypatch.setattr(comparison_table, "run_and_report", lambda: (_ for _ in ()).throw(
+        AssertionError("No paid calls from option 3")
+    ))
+    main.main(read=reader(("3", "3", "3", "5")))
+    output = capsys.readouterr().out
+    assert calls == ["read", "read", "read", "score", "table"]
+    assert "No saved comparison yet." in output
+    assert "Cannot read saved comparison: bad JSONL" in output
+    assert "Loaded results: results/comparison.jsonl" in output
