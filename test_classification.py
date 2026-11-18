@@ -24,6 +24,12 @@ DECISION_RESPONSE = json.loads(
 )
 
 
+@pytest.fixture(autouse=True)
+def disable_real_redis_for_existing_http_mocks(monkeypatch):
+    """Keep mocked HTTP tests independent of persistent local cache entries."""
+    monkeypatch.setattr(local_model_tester, "_redis_client", lambda: None)
+
+
 def fake_http_response(data):
     return httpx.Response(
         200, json=data, request=httpx.Request("POST", "https://example.test/api")

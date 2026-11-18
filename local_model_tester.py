@@ -5,17 +5,21 @@ From the project root run:
     uv run --env-file .env python local_model_tester.py
 """
 
+import hashlib
 import json
 import os
 from pathlib import Path
 
 import httpx
+import redis
 from pydantic import ValidationError
 
 from routing_schema import Route
 
 MESSAGE_ID = "dev-002"
 METHOD = "local"
+CACHE_TTL = 28_800
+CACHE_PREFIX = "assignment1:"
 
 MODEL = json.loads(
     Path(__file__).with_name("course_models.json").read_text(encoding="utf-8")
@@ -54,13 +58,12 @@ def load_message(message_id):
     raise KeyError(f"{message_id} is not in dev.jsonl")
 
 
-def prepare_local(subject, body):
-    """Build one local request without sending it yet."""
-    base_url = os.environ["OLLAMA_BASE_URL"]
-    payload = {
+def local_payload(subject, body, *, policy=None):
+    """Build the exact Ollama request used for both calling and keying."""
+    return {
         "model": MODEL,
         "messages": [
-            {"role": "system", "content": POLICY},
+            {"role": "system", "content": POLICY if policy is None else policy},
             {
                 "role": "user",
                 "content": f"Subject: {subject}\nBody: {body}",
@@ -71,7 +74,51 @@ def prepare_local(subject, body):
         "format": Route.model_json_schema(),
     }
 
+
+def cache_key(subject, body, *, policy=None):
+    """Include all inputs that can change the local model's answer."""
+    inputs = {"subject": subject, "body": body, **local_payload(subject, body, policy=policy)}
+    serialized = json.dumps(inputs, sort_keys=True, ensure_ascii=False)
+    return CACHE_PREFIX + hashlib.sha256(serialized.encode("utf-8")).hexdigest()
+
+
+def _redis_client():
+    url = os.environ.get("REDIS_URL")
+    if not url:
+        print("Warning: REDIS_URL is not set; calling Ollama without caching.")
+        return None
+    try:
+        return redis.Redis.from_url(
+            url, decode_responses=True, socket_connect_timeout=2, socket_timeout=2
+        )
+    except (redis.RedisError, ValueError, OSError) as error:
+        print(f"Warning: Redis unavailable ({error}); calling Ollama without caching.")
+        return None
+
+
+def prepare_local(subject, body, *, policy=None, ttl=CACHE_TTL):
+    """Build one local request without sending it yet."""
+    base_url = os.environ["OLLAMA_BASE_URL"]
+    payload = local_payload(subject, body, policy=policy)
+    key = cache_key(subject, body, policy=policy)
+
     def request():
+        client = _redis_client()
+        if client is not None:
+            try:
+                saved = client.get(key)
+            except (redis.RedisError, OSError) as error:
+                print(f"Warning: Redis unavailable ({error}); calling Ollama without caching.")
+                client = None
+            else:
+                if saved is not None:
+                    try:
+                        route = Route.model_validate_json(saved)
+                    except (ValidationError, ValueError, TypeError):
+                        print("Warning: Invalid cached Route; calling Ollama again.")
+                    else:
+                        return route, {"cache_hit": True}
+
         response = httpx.post(f"{base_url}/api/chat", json=payload, timeout=300)
         response.raise_for_status()
         data = response.json()
@@ -88,11 +135,18 @@ def prepare_local(subject, body):
             "department_probability": None,
         }
         try:
-            return Route.model_validate_json(data["message"]["content"]), metadata
+            route = Route.model_validate_json(data["message"]["content"])
         except (KeyError, TypeError, ValueError, ValidationError) as error:
             from classification import InvalidAnswer
 
             raise InvalidAnswer(metadata) from error
+
+        if client is not None:
+            try:
+                client.set(key, route.model_dump_json(), ex=ttl)
+            except (redis.RedisError, OSError) as error:
+                print(f"Warning: Redis unavailable ({error}); answer was not cached.")
+        return route, metadata
 
     return request
 

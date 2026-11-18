@@ -153,6 +153,9 @@ def classify(method, subject, body, *, message_id=None, cache=None):
         else:
             attempt_seconds = time.perf_counter() - attempt_started
             result.route = route
+            if metadata.get("cache_hit"):
+                result.cache_hit = True
+                break
             result.usage = metadata.get("usage")
             result.cost = metadata.get("cost")
             result.loading_seconds = metadata.get("loading_seconds")
