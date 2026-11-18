@@ -1,6 +1,7 @@
 """Interactive single-message classification without changing model settings."""
 
 from classification import MODEL_IDS, classify
+from tracing_support import traced_call
 
 METHOD_CHOICES = {
     "1": ("rules", "Rules"),
@@ -42,12 +43,23 @@ def _reported_cost(result):
     return total
 
 
+def _display_error(result):
+    if result.method in HOSTED:
+        if result.error == "Missing configuration or response field" and not result.attempts:
+            return "Hosted key or configuration missing"
+        if result.error in ("HTTP 401", "HTTP 403"):
+            return f"Hosted key rejected or access denied ({result.error})"
+        if result.error == "HTTP 402":
+            return "Shared hosted balance exhausted (HTTP 402)"
+    return result.error or "Classification failed"
+
+
 def print_single_result(result, name):
     print(f"Method: {name}")
     print(f"Model: {result.model_id}")
     if result.route is None:
         print("Status: error")
-        print(f"Error: {result.error or 'Classification failed'}")
+        print(f"Error: {_display_error(result)}")
     else:
         print("Status: success")
         print(f"Department: {result.route.department}")
@@ -84,5 +96,8 @@ def classify_one(read=None):
     print(f"Selected method: {name}")
     print(f"Model: {model}")
     print("Processing...")
-    result = classify(method, subject, body)
+    result = (
+        traced_call(lambda: classify(method, subject, body))
+        if method == "hosted" else classify(method, subject, body)
+    )
     print_single_result(result, name)

@@ -1,7 +1,15 @@
-"""Spaceport Dispatcher console; cache option is wired in the final stage."""
+"""Spaceport Dispatcher interactive menu."""
+
+import os
+
+import httpx
+import redis
 
 import comparison_table
+from cache_demo import run_two_passes
 from dispatcher_console import classify_one
+from local_model_tester import MODEL, _redis_client
+from tracing_support import traced_call
 
 
 def _short_reason(error):
@@ -22,7 +30,7 @@ def _run_comparison(read):
             return
         if answer == "y":
             try:
-                comparison_table.run_and_report()
+                traced_call(comparison_table.run_and_report)
             except (OSError, ValueError, KeyError, TypeError, UnicodeError) as error:
                 print(f"Comparison unavailable: {_short_reason(error)}")
             return
@@ -38,6 +46,38 @@ def _show_saved():
         print("No saved comparison yet.")
     except (OSError, ValueError, KeyError, TypeError, UnicodeError) as error:
         print(f"Cannot read saved comparison: {_short_reason(error)}")
+
+
+def _local_ready():
+    url = os.environ.get("OLLAMA_BASE_URL")
+    if not url:
+        return False
+    try:
+        response = httpx.get(f"{url.rstrip('/')}/api/tags", timeout=2)
+        response.raise_for_status()
+        return any(model.get("name") == MODEL for model in response.json()["models"])
+    except (httpx.HTTPError, KeyError, ValueError, TypeError):
+        return False
+
+
+def _redis_ready():
+    client = _redis_client()
+    if client is None:
+        return False
+    try:
+        return bool(client.ping())
+    except (redis.RedisError, OSError):
+        return False
+
+
+def _try_cache():
+    print("Local cache demonstration")
+    if not _local_ready():
+        print("Local model unavailable. Start Ollama and check the model name.")
+        return
+    if not _redis_ready():
+        print("Cache unavailable; using Ollama without caching")
+    run_two_passes()
 
 
 def main(read=None):
@@ -59,7 +99,7 @@ def main(read=None):
             elif choice == "3":
                 _show_saved()
             elif choice == "4":
-                print("This option is not wired yet.")
+                _try_cache()
             elif choice == "5":
                 print("Goodbye!")
                 return
