@@ -11,7 +11,7 @@ from openai import APIError, APIStatusError, APITimeoutError
 from routing_schema import Route
 
 MODELS = json.loads(
-    Path(__file__).with_name("course_models.json").read_text(encoding="utf-8")
+    Path(__file__).with_name("models.json").read_text(encoding="utf-8")
 )
 MODEL_IDS = {
     "rules": "N/A",

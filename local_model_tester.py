@@ -1,6 +1,6 @@
 """Classify one dev.jsonl message with the local Ollama model.
 
-Start Ollama and pull the model named in course_models.json first.
+Start Ollama and pull the model named in models.json first.
 From the project root run:
     uv run --env-file .env python local_model_tester.py
 """
@@ -19,10 +19,10 @@ from routing_schema import Route
 MESSAGE_ID = "dev-002"
 METHOD = "local"
 CACHE_TTL = 28_800
-CACHE_PREFIX = "assignment1:"
+CACHE_PREFIX = "triage:"
 
 MODEL = json.loads(
-    Path(__file__).with_name("course_models.json").read_text(encoding="utf-8")
+    Path(__file__).with_name("models.json").read_text(encoding="utf-8")
 )["ollama_model"]
 
 POLICY = """You route station messages to one department.

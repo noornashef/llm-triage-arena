@@ -29,7 +29,7 @@ PROMPTS = (
 
 
 def check_balance(label):
-    """Show the course key's available limit and usage without printing the key."""
+    """Show the API key's available limit and usage without printing the key."""
     print(f"\nBalance check ({label}):", flush=True)
     try:
         response = httpx.get(
@@ -56,7 +56,7 @@ def check_balance(label):
 
 def main():
     model_id = json.loads(
-        Path(__file__).with_name("course_models.json").read_text(encoding="utf-8")
+        Path(__file__).with_name("models.json").read_text(encoding="utf-8")
     )["reasoning_effort_model"]
 
     client = OpenAI(

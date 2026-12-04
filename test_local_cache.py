@@ -44,7 +44,7 @@ def fake_post(*args, **kwargs):
 def test_key_covers_subject_body_model_policy_schema_and_settings(monkeypatch):
     subject, body = "subject", "body"
     inputs = {"subject": subject, "body": body, **local.local_payload(subject, body)}
-    expected = "assignment1:" + hashlib.sha256(
+    expected = "triage:" + hashlib.sha256(
         json.dumps(inputs, sort_keys=True, ensure_ascii=False).encode("utf-8")
     ).hexdigest()
     assert local.cache_key(subject, body) == expected
@@ -77,7 +77,7 @@ def test_local_miss_then_hit_and_invalid_saved_route(monkeypatch, capsys):
     assert not first.cache_hit and second.cache_hit
     assert len(first.attempts) == 1 and second.attempts == []
     key, saved, ttl = client.writes[0]
-    assert key.startswith("assignment1:") and ttl == 28_800
+    assert key.startswith("triage:") and ttl == 28_800
     assert Route.model_validate_json(saved) == ROUTE
     client.values[key] = '{"department":"invalid"}'
     third = classification.classify("local", "s", "b")

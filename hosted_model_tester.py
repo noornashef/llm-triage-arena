@@ -16,7 +16,7 @@ from routing_schema import Route
 MESSAGE_IDS = ("dev-001", "dev-005", "dev-009", "dev-013", "dev-017")
 
 model_id = json.loads(
-    Path(__file__).with_name("course_models.json").read_text(encoding="utf-8")
+    Path(__file__).with_name("models.json").read_text(encoding="utf-8")
 )["hosted_chat_model"]
 
 POLICY = """You route station messages to one department.

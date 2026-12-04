@@ -1,7 +1,7 @@
 """Run this small example against your own local Ollama service.
 
 Check your hardware and choose a model first. Set ollama_model in
-course_models.json. Start Ollama and pull that exact model name.
+models.json. Start Ollama and pull that exact model name.
 For the default model: ollama pull qwen3:0.6b
 From the project root run: uv run python thinking_demo.py
 No API key or extra Python package is needed. Change PROMPT and try it again.
@@ -14,7 +14,7 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 MODEL = json.loads(
-    Path(__file__).with_name("course_models.json").read_text(encoding="utf-8")
+    Path(__file__).with_name("models.json").read_text(encoding="utf-8")
 )["ollama_model"]
 PROMPT = "A robot carries 17 boxes with 23 bolts in each box. How many bolts?"
 URL = "http://127.0.0.1:11434/api/chat"

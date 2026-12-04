@@ -1,4 +1,4 @@
-"""Try both course decision models on one development message.
+"""Try both decision models on one development message.
 
 Run from the project root:
     uv run --env-file .env python decision_model_tester.py
@@ -121,7 +121,7 @@ def main():
     from classification import classify, display_result, save_result
 
     models = json.loads(
-        (HERE / "course_models.json").read_text(encoding="utf-8")
+        (HERE / "models.json").read_text(encoding="utf-8")
     )["decision_models"]
     message = load_message()
     for method, model_id in zip(("jev", "mercury"), models):

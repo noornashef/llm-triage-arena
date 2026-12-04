@@ -19,8 +19,8 @@ def _short_reason(error):
 
 def _run_comparison(read):
     print(
-        "This runs 24 messages with each of 5 methods and uses course credit. "
-        "Check your balance in the portal."
+        "This runs 24 messages with each of 5 methods and uses OpenRouter credit. "
+        "Check your balance on openrouter.ai."
     )
     print(f"Continuing will replace {comparison_table.RESULTS_PATH} if it exists.")
     while True:
