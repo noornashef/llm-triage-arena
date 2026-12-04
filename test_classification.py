@@ -300,3 +300,15 @@ def test_decision_method_returns_route_and_probability(monkeypatch, method):
     assert route == ROUTE
     assert metadata["department_probability"] == 0.88
     assert metadata["cost"] is None
+
+
+def test_local_attempt_time_excludes_redis(monkeypatch):
+    """A local attempt reports only the Ollama request time, not cache work."""
+
+    def request():
+        return ROUTE, {"request_seconds": 0.25, "cache_unavailable": False}
+
+    monkeypatch.setattr(classification, "_prepare", lambda *args: request)
+    result = classification.classify("local", "s", "b")
+
+    assert result.attempts[0].attempt_seconds == 0.25

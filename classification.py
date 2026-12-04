@@ -135,9 +135,12 @@ def classify(method, subject, body, *, message_id=None, cache=None, local_cache=
         try:
             route, metadata = request()
         except Exception as error:  # noqa: BLE001 - one failed message must not stop a batch
-            attempt_seconds = time.perf_counter() - attempt_started
+            attempt_seconds = getattr(
+                error, "request_seconds", time.perf_counter() - attempt_started
+            )
             attempt_metadata = {}
             if isinstance(error, InvalidAnswer):
+                attempt_seconds = error.metadata.get("request_seconds", attempt_seconds)
                 metadata = error.metadata
                 attempt_metadata = dict(metadata)
                 result.usage = metadata.get("usage")
@@ -158,7 +161,10 @@ def classify(method, subject, body, *, message_id=None, cache=None, local_cache=
             result.error = reason
             break
         else:
-            attempt_seconds = time.perf_counter() - attempt_started
+            # Local requests report their own Ollama-only time, excluding Redis.
+            attempt_seconds = metadata.get(
+                "request_seconds", time.perf_counter() - attempt_started
+            )
             result.route = route
             if metadata.get("cache_hit"):
                 result.cache_hit = True

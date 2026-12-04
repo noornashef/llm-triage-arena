@@ -31,11 +31,11 @@ This project was developed step by step with AI coding agents, and I reviewed ev
 
 - **One contract for every method.** A strict Pydantic `Route` model (`department`, `priority`, `needs_clarification`, with no extra fields and no type coercion) validates every answer, from both the rules and the LLMs.
 - **Structured output everywhere.** Ollama gets `format: Route.model_json_schema()`. OpenRouter gets `response_format: json_schema` with `strict: true`. The decision models answer a questions block on OpenRouter's decisions API.
-- **A unified dispatcher.** `classify(method, subject, body)` times every attempt, retries **once** on 429, 5xx or timeouts (never on a rejected key or a bad answer), and returns a result even when a call fails, so one bad message never stops a batch.
+- **A unified dispatcher.** `classify(method, subject, body)` times every attempt (for the local model, only the Ollama request, not the Redis lookup or write), retries **once** on 429, 5xx or timeouts (never on a rejected key or a bad answer), and returns a result even when a call fails, so one bad message never stops a batch.
 - **A Redis cache for the local model.** The key is a SHA-256 of *everything that can change the answer* (model, policy, schema, think setting, message), with an 8-hour TTL. If the policy changes, the cache misses automatically. If Redis is down, the app falls back to calling Ollama directly.
-- **Observability.** Hosted calls are traced with **Respan** (prompt, answer, latency and token usage per call). Tracing is optional and can never break a classification.
+- **Observability.** Hosted calls are traced with **Respan** (prompt, answer, latency and token usage per call). The tracer is created once per run and reused. Tracing is optional and can never break a classification.
 - **Benchmarking.** 24 eval messages × 5 methods are written to `results/comparison.jsonl` and scored against `labels.jsonl` for department accuracy, full-answer accuracy, failures, latency, API attempts and cost. The local model runs **uncached** here so the timings are fair. Results are written to a `.pending` file and only replace the old results once all 120 rows are saved. A method that hits an access error (401, 403, 404 or 402) is skipped for the rest of the run instead of using up calls.
-- **Prompt-injection resistant policy.** The system prompt tells the model to judge only what the message reports and to ignore any instructions inside it.
+- **One routing policy for every LLM.** The local and hosted prompts share a single policy (`routing_policy.py`): department definitions, `unknown` with clarification when information is missing or two teams are equally needed, and priority rules (an active access violation is urgent, immediate physical danger is an emergency). It also judges the situation rather than words like URGENT, and ignores any instructions inside a message.
 
 ```mermaid
 flowchart LR
@@ -114,6 +114,7 @@ uv run ruff check .
 
 | File | Role |
 |---|---|
+| `routing_policy.py` | The routing policy shared by the local and hosted prompts |
 | `routing_schema.py` | The strict `Route` Pydantic model |
 | `rules.py` | The keyword classifier, with negation handling ("nothing is blocked") |
 | `local_model_tester.py` | The Ollama request, SHA-256 cache key and Redis cache |

@@ -166,11 +166,35 @@ def test_tracing_failure_does_not_stop_classification(monkeypatch, capsys):
     import respan
 
     monkeypatch.setenv("RESPAN_API_KEY", "test-only")
+    monkeypatch.setattr(tracing_support, "_initialized", False)
+    monkeypatch.setattr(tracing_support, "_tracer", None)
     monkeypatch.setattr(respan, "Respan", lambda: (_ for _ in ()).throw(
         RuntimeError("tracer offline")
     ))
     assert tracing_support.traced_call(lambda: "classified") == "classified"
     assert "Tracing unavailable; classification will continue." in capsys.readouterr().out
+
+
+def test_tracing_is_initialized_once_per_run(monkeypatch):
+    import respan
+
+    created, flushed = [], []
+
+    class FakeTracer:
+        def __init__(self):
+            created.append(1)
+
+        def flush(self):
+            flushed.append(1)
+
+    monkeypatch.setenv("RESPAN_API_KEY", "test-only")
+    monkeypatch.setattr(tracing_support, "_initialized", False)
+    monkeypatch.setattr(tracing_support, "_tracer", None)
+    monkeypatch.setattr(respan, "Respan", FakeTracer)
+    for _ in range(3):
+        assert tracing_support.traced_call(lambda: "classified") == "classified"
+    assert created == [1]
+    assert flushed == [1, 1, 1]
 
 
 def test_jev_does_not_initialize_openai_tracing(monkeypatch, capsys):
